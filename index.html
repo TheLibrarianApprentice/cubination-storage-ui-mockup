@@ -159,7 +159,7 @@
     pointer-events: none;
     z-index: 0;
     opacity: 0;
-    transition: opacity 0.35s ease;
+    transition: opacity 0.3s ease;
   }
   .row.tinted .row-tint-layer { opacity: 1; }
   .row.tinted { box-shadow: inset -2px 0 0 rgba(var(--tint), 0.52); }
@@ -168,7 +168,7 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(90deg, transparent 36%, rgba(var(--tint), 0.21) 100%);
-    transition: background 0.35s ease;
+    transition: background 0.3s ease;
   }
   .row-spotlight {
     position: absolute;
@@ -181,7 +181,7 @@
     transform: translate3d(var(--spot-x, 250px), var(--spot-y, -90px), 0);
     transition:
       transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-      background 0.35s ease;
+      background 0.3s ease;
   }
 
   /* Row Tint Palettes */
@@ -191,8 +191,11 @@
   #lockingRow[data-state="1"] { --tint: 59, 130, 246; --spot-x: 246px; --spot-y: -90px; }
   #lockingRow[data-state="2"] { --tint: 239, 68, 68;  --spot-x: 262px; --spot-y: -90px; }
 
-  #outputRow[data-on="1"] { --tint: 34, 197, 94; --spot-x: 342px; --spot-y: -70px; }
-  #outputRow[data-on="0"] { --tint: 239, 68, 68; --spot-x: 306px; --spot-y: -70px; }
+  #outputRow { transition: box-shadow 0.14s ease; }
+  #outputRow .row-sweep,
+  #outputRow .row-spotlight { transition: background 0.14s ease, transform 0.14s ease; }
+  #outputRow[data-on="1"] { --tint: 34, 197, 94; --spot-x: 344px; --spot-y: -70px; }
+  #outputRow[data-on="0"] { --tint: 239, 68, 68; --spot-x: 310px; --spot-y: -70px; }
 
   #accessRow[data-rank="0"] { --tint: 240, 196, 25; }
   #accessRow[data-rank="1"] { --tint: 45, 212, 191; }
@@ -201,63 +204,67 @@
   #accessRow[data-rank="4"] { --tint: 239, 68, 68;  }
 
   /* ==================================================
-     HOLDS (Quiet, Read-Only Soft Capsule — No Icon Box)
+     HOLDS (Cubination 6px Read-Only Box)
      ================================================== */
-  .status-pill {
+  .status-box {
     width: 200px;
     height: 38px;
-    border-radius: 999px;
-    background: rgba(10, 10, 13, 0.30);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    background: rgba(10, 10, 13, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.05);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px;
+    font-size: 18.5px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.88);
+    color: rgba(255, 255, 255, 0.9);
     cursor: default;
   }
 
   /* ==================================================
-     LIMIT (Direction 1: Capsule Input + Active Row Tint)
+     LIMIT (Cubination 6px Box + Crossed-Out ∞ + Tint)
      ================================================== */
-  .limit-capsule {
+  .limit-box {
     width: 200px;
     height: 38px;
-    border-radius: 999px;
+    border-radius: 6px;
     background: rgba(8, 8, 11, 0.74);
-    border: 1.5px solid rgba(255, 255, 255, 0.09);
+    border: 1.5px solid rgba(255, 255, 255, 0.08);
     display: flex;
     align-items: center;
     position: relative;
-    transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+    transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
   }
-  .limit-capsule:focus-within {
+  .limit-box:focus-within {
     background: rgba(6, 6, 10, 0.90);
     border-color: rgba(125, 211, 252, 0.55);
-    box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.16);
   }
-  .limit-capsule.has-value {
-    border-color: rgba(56, 189, 248, 0.48);
+  .limit-box.has-value {
+    border-color: rgba(56, 189, 248, 0.45);
     background: rgba(12, 24, 34, 0.78);
   }
 
   .limit-icon {
     position: absolute;
-    left: 12px;
+    left: 11px;
     width: 18px;
     height: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgba(255, 255, 255, 0.38);
+    color: rgba(255, 255, 255, 0.40);
     pointer-events: none;
-    transition: color 0.25s ease;
+    transition: color 0.22s ease;
   }
-  .limit-capsule.has-value .limit-icon { color: #7dd3fc; }
-  .limit-icon .ic-cap { display: none; }
-  .limit-capsule.has-value .limit-icon .ic-inf { display: none; }
-  .limit-capsule.has-value .limit-icon .ic-cap { display: block; }
+  .limit-icon .inf-loop { transition: opacity 0.2s ease; }
+  .limit-icon .inf-slash {
+    stroke: #7dd3fc;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .limit-box.has-value .limit-icon { color: rgba(125, 211, 252, 0.52); }
+  .limit-box.has-value .limit-icon .inf-slash { opacity: 1; }
 
   .limit-input {
     width: 100%;
@@ -281,9 +288,9 @@
   .limit-clear {
     position: absolute;
     right: 7px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
     border: none;
     background: rgba(255, 255, 255, 0.12);
     color: rgba(255, 255, 255, 0.85);
@@ -293,11 +300,11 @@
     padding: 0;
     cursor: pointer;
     opacity: 0;
-    transform: scale(0.7);
+    transform: scale(0.8);
     pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.22s ease, background 0.2s ease;
+    transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease;
   }
-  .limit-capsule.has-value .limit-clear {
+  .limit-box.has-value .limit-clear {
     opacity: 1;
     transform: scale(1);
     pointer-events: auto;
@@ -427,88 +434,46 @@
   }
 
   /* ==================================================
-     OUTPUT (Option A: Circular Disc Capsule Switch)
+     OUTPUT (Clean Cubination Blocky Mechanical Snap)
      ================================================== */
   .row-output { padding: 14px 14px 14px 18px; }
   .output-text h3 { margin: 0 0 4px 0; font-size: 25px; font-weight: 600; }
   .output-text p { margin: 0; font-size: 16.5px; line-height: 1.32; color: rgba(255, 255, 255, 0.65); }
 
-  .capsule-switch {
-    width: 82px;
-    height: 42px;
-    border-radius: 999px;
+  .mech-switch {
+    width: 78px;
+    height: 44px;
+    border-radius: 8px;
     padding: 4px;
-    border: 1.5px solid rgba(74, 222, 128, 0.40);
-    background: rgba(16, 48, 28, 0.72);
+    border: 1.5px solid rgba(74, 222, 128, 0.50);
+    background: rgba(18, 122, 34, 0.86);
     display: flex;
     align-items: center;
-    position: relative;
     cursor: pointer;
     flex-shrink: 0;
-    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
-    transition: background-color 0.28s ease, border-color 0.28s ease;
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.38), 0 0 12px rgba(34, 197, 94, 0.18);
+    transition: background-color 0.11s ease, border-color 0.11s ease, box-shadow 0.11s ease;
   }
-  .capsule-switch.off {
-    background: rgba(56, 18, 22, 0.72);
-    border-color: rgba(248, 113, 113, 0.40);
+  .mech-switch.off {
+    background: rgba(138, 20, 26, 0.86);
+    border-color: rgba(248, 113, 113, 0.50);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.42), 0 0 12px rgba(239, 68, 68, 0.18);
   }
 
-  /* Subtle inactive end-dot inside capsule */
-  .switch-dot {
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-    transition: opacity 0.25s ease;
-  }
-  .switch-dot.left  { left: 15px; background: rgba(74, 222, 128, 0.32); opacity: 1; }
-  .switch-dot.right { right: 15px; background: rgba(248, 113, 113, 0.32); opacity: 0; }
-  .capsule-switch.off .switch-dot.left  { opacity: 0; }
-  .capsule-switch.off .switch-dot.right { opacity: 1; }
-
-  /* Glowing 32px Circular Disc Thumb (matches Locking & Access discs) */
-  .switch-disc {
+  .mech-thumb {
     width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    border: 1.5px solid #4ade80;
-    background: #1b5c33;
-    color: #86efac;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    z-index: 1;
-    transform: translateX(39px);
-    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.7), 0 0 14px rgba(34, 197, 94, 0.34);
-    transition:
-      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 0.25s ease,
-      border-color 0.25s ease,
-      color 0.25s ease,
-      box-shadow 0.28s ease;
+    height: 33px;
+    border-radius: 5px;
+    background: linear-gradient(180deg, #e5e8ec 0%, #c9ced4 100%);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    transform: translateX(35px);
+    box-shadow: -2px 0 7px rgba(0, 0, 0, 0.48);
+    transition: transform 0.11s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.11s ease;
   }
-  .capsule-switch.off .switch-disc {
+  .mech-switch.off .mech-thumb {
     transform: translateX(0);
-    background: #6b2128;
-    border-color: #f87171;
-    color: #fca5a5;
-    box-shadow: 3px 0 10px rgba(0, 0, 0, 0.7), 0 0 14px rgba(239, 68, 68, 0.34);
+    box-shadow: 2px 0 7px rgba(0, 0, 0, 0.48);
   }
-
-  .switch-disc svg {
-    position: absolute;
-    width: 16px;
-    height: 16px;
-    transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .switch-disc .ic-on  { opacity: 1; transform: scale(1); }
-  .switch-disc .ic-off { opacity: 0; transform: scale(0.5); }
-  .capsule-switch.off .switch-disc .ic-on  { opacity: 0; transform: scale(0.5); }
-  .capsule-switch.off .switch-disc .ic-off { opacity: 1; transform: scale(1); }
 
   /* ==================================================
      VERTICAL ACCESS ZIPLINE (All 5 Icons Visible Open)
@@ -599,7 +564,6 @@
   .v-item[data-rank="3"] { --ring: rgba(192, 132, 252, 0.55);--fill: rgba(42, 24, 58, 0.92); --fg: #d8b4fe; --afill: #4c2373; --aring: #c084fc; --aglow: rgba(168,85,247,0.32); }
   .v-item[data-rank="4"] { --ring: rgba(248, 113, 113, 0.55);--fill: rgba(52, 23, 27, 0.92); --fg: #fca5a5; --afill: #6b2128; --aring: #f87171; --aglow: rgba(239,68,68,0.32); }
 
-  /* Hidden on collapsed peeking rims, clearly visible on ALL 5 when open */
   .v-disc svg {
     width: 15px;
     height: 15px;
@@ -616,24 +580,11 @@
   }
   .v-item.is-active .v-disc svg { opacity: 1; transform: scale(1); }
 
-  /* Open state: all inactive discs show crisp icons */
-  .v-zipline.open .v-item:not(.is-active) .v-disc {
-    transform: scale(0.88);
-    opacity: 0.85;
-  }
-  .v-zipline.open .v-item:not(.is-active) .v-disc svg {
-    opacity: 0.82;
-    transform: scale(0.92);
-  }
-  .v-zipline.open .v-item:not(.is-active):hover .v-disc {
-    transform: scale(0.98);
-    opacity: 1;
-    border-color: var(--aring);
-  }
-  .v-zipline.open .v-item:not(.is-active):hover .v-disc svg {
-    opacity: 1;
-    transform: scale(1);
-  }
+  /* Open state: all 5 rank icons clearly visible */
+  .v-zipline.open .v-item:not(.is-active) .v-disc { transform: scale(0.88); opacity: 0.85; }
+  .v-zipline.open .v-item:not(.is-active) .v-disc svg { opacity: 0.82; transform: scale(0.92); }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc { transform: scale(0.98); opacity: 1; border-color: var(--aring); }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc svg { opacity: 1; transform: scale(1); }
 
   .v-label {
     font-size: 14.5px;
@@ -677,15 +628,15 @@
       <div class="scroll-area" id="scrollArea">
         <div class="section-bar">Storage</div>
 
-        <!-- Holds: Clean quiet read-only capsule -->
+        <!-- Holds: Clean Cubination 6px Read-Only Box -->
         <div class="row">
           <div class="row-top">
             <span class="row-label">Holds</span>
-            <div class="status-pill">Empty</div>
+            <div class="status-box">Empty</div>
           </div>
         </div>
 
-        <!-- Limit: Capsule Input Pill + Active Row Tint -->
+        <!-- Limit: Cubination 6px Input + Crossed-Out ∞ + Active Row Tint -->
         <div class="row" id="limitRow">
           <div class="row-tint-layer">
             <div class="row-sweep"></div>
@@ -694,15 +645,11 @@
 
           <div class="row-top">
             <span class="row-label">Limit</span>
-            <div class="limit-capsule" id="limitCapsule">
+            <div class="limit-box" id="limitBox">
               <span class="limit-icon">
-                <!-- Infinity icon (No limit) -->
-                <svg class="ic-inf" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M10 10 C8.5 6.8, 4 6.8, 4 10 C4 13.2, 8.5 13.2, 10 10 C11.5 6.8, 16 6.8, 16 10 C16 13.2, 11.5 13.2, 10 10"/>
-                </svg>
-                <!-- Cap icon (Limit active) -->
-                <svg class="ic-cap" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4.5 5.5h11M10 8.5v7M7 11.5l3-3 3 3"/>
+                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path class="inf-loop" d="M10 10 C8.5 6.8, 4 6.8, 4 10 C4 13.2, 8.5 13.2, 10 10 C11.5 6.8, 16 6.8, 16 10 C16 13.2, 11.5 13.2, 10 10"/>
+                  <line class="inf-slash" x1="4.5" y1="15" x2="15.5" y2="5" stroke-width="2"/>
                 </svg>
               </span>
 
@@ -766,7 +713,7 @@
 
         <div class="section-bar">Output</div>
 
-        <!-- Output: Circular Disc Capsule Switch + Row Tint -->
+        <!-- Output: Clean Cubination Mechanical Snap Block + Row Tint -->
         <div class="row row-output tinted" id="outputRow" data-on="1">
           <div class="row-tint-layer">
             <div class="row-sweep"></div>
@@ -778,17 +725,8 @@
               <h3>Output</h3>
               <p>Gives the items back one by one on<br>the output side</p>
             </div>
-            <button class="capsule-switch" id="outputToggle" type="button" role="switch" aria-checked="true" aria-label="Toggle Output">
-              <span class="switch-dot left"></span>
-              <span class="switch-dot right"></span>
-              <span class="switch-disc">
-                <svg class="ic-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 10h10M11.5 6.5L15 10l-3.5 3.5"/>
-                </svg>
-                <svg class="ic-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                  <path d="M6.5 6.5l7 7M13.5 6.5l-7 7"/>
-                </svg>
-              </span>
+            <button class="mech-switch" id="outputToggle" type="button" role="switch" aria-checked="true" aria-label="Toggle Output">
+              <span class="mech-thumb"></span>
             </button>
           </div>
         </div>
@@ -887,15 +825,15 @@
   window.addEventListener('resize', fitModal);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', fitModal);
 
-  /* ===== LIMIT CAPSULE + ACTIVE ROW TINT ===== */
+  /* ===== LIMIT BOX + CROSSED-OUT ∞ + ACTIVE ROW TINT ===== */
   const limitRow = document.getElementById('limitRow');
-  const limitCapsule = document.getElementById('limitCapsule');
+  const limitBox = document.getElementById('limitBox');
   const limitInput = document.getElementById('limitInput');
   const limitClear = document.getElementById('limitClear');
 
   function syncLimit() {
     const hasVal = limitInput.value.length > 0;
-    limitCapsule.classList.toggle('has-value', hasVal);
+    limitBox.classList.toggle('has-value', hasVal);
     limitRow.classList.toggle('tinted', hasVal);
   }
 
@@ -948,7 +886,7 @@
     lockControl.classList.remove('dragging');
   });
 
-  /* ===== OUTPUT CAPSULE SWITCH + ROW TINT ===== */
+  /* ===== OUTPUT MECHANICAL SNAP SWITCH + ROW TINT ===== */
   const outputRow = document.getElementById('outputRow');
   const outputToggle = document.getElementById('outputToggle');
 
