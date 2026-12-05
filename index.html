@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Basic Storage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background: #5c1949;
+  }
+
+  /* Slow crossfading game backdrops to highlight modal opacity */
+  .bg-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .bg-floor {
+    background:
+      radial-gradient(circle at 25% 20%, rgba(160, 48, 128, 0.48), transparent 55%),
+      radial-gradient(circle at 80% 75%, rgba(92, 22, 72, 0.62), transparent 55%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.028) 0 2px, transparent 2px 36px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.065) 0 2px, transparent 2px 36px),
+      #5c1949;
+  }
+
+  .bg-sky {
+    background:
+      radial-gradient(circle at 28% 18%, rgba(138, 86, 200, 0.58), transparent 48%),
+      radial-gradient(circle at 82% 38%, rgba(82, 52, 175, 0.48), transparent 52%),
+      linear-gradient(180deg, #160d26 0%, #2b1a4e 43%, #3b2d16 44.5%, #4e3b17 100%);
+    opacity: 0;
+    animation: skyCrossfade 18s ease-in-out infinite;
+  }
+
+  @keyframes skyCrossfade {
+    0%, 30%  { opacity: 0; }
+    50%, 80% { opacity: 1; }
+    100%     { opacity: 0; }
+  }
+
+  /* Fullscreen centered overlay stage */
+  .stage {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* Main Modal */
+  .modal {
+    width: 576px;
+    border-radius: 10px;
+    background: rgba(20, 20, 24, 0.66);
+    color: #ffffff;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+    transform-origin: center center;
+    will-change: transform;
+  }
+
+  .header {
+    height: 66px;
+    flex-shrink: 0;
+    padding: 0 18px;
+    background: rgba(13, 13, 16, 0.86);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  /* Internal Scrollable Board */
+  .scroll-area {
+    height: 586px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 14px 12px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scroll-behavior: smooth;
+  }
+  .scroll-area::-webkit-scrollbar { width: 6px; }
+  .scroll-area::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
+  .scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.36);
+    border-radius: 4px;
+  }
+  .scroll-area::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.55); }
+
+  .section-bar {
+    height: 54px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    border-radius: 8px;
+    background: rgba(12, 12, 15, 0.76);
+    display: flex;
+    align-items: center;
+    font-size: 26px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .section-bar:first-child { margin-top: 0; }
+
+  /* Rows */
+  .row {
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: rgba(20, 20, 24, 0.56);
+    padding: 9px 14px 9px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.35s ease;
+  }
+
+  .row-top {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .row-label {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 40px;
+  }
+
+  /* ==================================================
+     UNIFIED ROW TINT + SPOTLIGHT + RIGHT-EDGE SHIMMER
+     ================================================== */
+  .row-tint-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .row.tinted .row-tint-layer { opacity: 1; }
+  .row.tinted { box-shadow: inset -2px 0 0 rgba(var(--tint), 0.52); }
+
+  .row-sweep {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 36%, rgba(var(--tint), 0.21) 100%);
+    transition: background 0.35s ease;
+  }
+  .row-spotlight {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    left: 0;
+    top: 0;
+    background: radial-gradient(circle, rgba(var(--tint), 0.24) 0%, transparent 68%);
+    transform: translate3d(var(--spot-x, 250px), var(--spot-y, -90px), 0);
+    transition:
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      background 0.35s ease;
+  }
+
+  /* Row Tint Palettes */
+  #limitRow { --tint: 56, 189, 248; --spot-x: 310px; --spot-y: -90px; }
+
+  #lockingRow[data-state="0"] { --tint: 34, 197, 94;  --spot-x: 230px; --spot-y: -90px; }
+  #lockingRow[data-state="1"] { --tint: 59, 130, 246; --spot-x: 246px; --spot-y: -90px; }
+  #lockingRow[data-state="2"] { --tint: 239, 68, 68;  --spot-x: 262px; --spot-y: -90px; }
+
+  #outputRow[data-on="1"] { --tint: 34, 197, 94; --spot-x: 342px; --spot-y: -70px; }
+  #outputRow[data-on="0"] { --tint: 239, 68, 68; --spot-x: 306px; --spot-y: -70px; }
+
+  #accessRow[data-rank="0"] { --tint: 240, 196, 25; }
+  #accessRow[data-rank="1"] { --tint: 45, 212, 191; }
+  #accessRow[data-rank="2"] { --tint: 59, 130, 246; }
+  #accessRow[data-rank="3"] { --tint: 168, 85, 247; }
+  #accessRow[data-rank="4"] { --tint: 239, 68, 68;  }
+
+  /* ==================================================
+     HOLDS (Quiet, Read-Only Soft Capsule — No Icon Box)
+     ================================================== */
+  .status-pill {
+    width: 200px;
+    height: 38px;
+    border-radius: 999px;
+    background: rgba(10, 10, 13, 0.30);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.88);
+    cursor: default;
+  }
+
+  /* ==================================================
+     LIMIT (Direction 1: Capsule Input + Active Row Tint)
+     ================================================== */
+  .limit-capsule {
+    width: 200px;
+    height: 38px;
+    border-radius: 999px;
+    background: rgba(8, 8, 11, 0.74);
+    border: 1.5px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    position: relative;
+    transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+  }
+  .limit-capsule:focus-within {
+    background: rgba(6, 6, 10, 0.90);
+    border-color: rgba(125, 211, 252, 0.55);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
+  }
+  .limit-capsule.has-value {
+    border-color: rgba(56, 189, 248, 0.48);
+    background: rgba(12, 24, 34, 0.78);
+  }
+
+  .limit-icon {
+    position: absolute;
+    left: 12px;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.38);
+    pointer-events: none;
+    transition: color 0.25s ease;
+  }
+  .limit-capsule.has-value .limit-icon { color: #7dd3fc; }
+  .limit-icon .ic-cap { display: none; }
+  .limit-capsule.has-value .limit-icon .ic-inf { display: none; }
+  .limit-capsule.has-value .limit-icon .ic-cap { display: block; }
+
+  .limit-input {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 600;
+    text-align: center;
+    padding: 0 34px;
+    outline: none;
+    user-select: text;
+  }
+  .limit-input::placeholder {
+    color: rgba(255, 255, 255, 0.42);
+    font-weight: 500;
+  }
+
+  .limit-clear {
+    position: absolute;
+    right: 7px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0;
+    transform: scale(0.7);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.22s ease, background 0.2s ease;
+  }
+  .limit-capsule.has-value .limit-clear {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+  .limit-clear:hover { background: rgba(255, 255, 255, 0.24); }
+
+  /* ==================================================
+     HORIZONTAL LOCKING ZIPLINE
+     ================================================== */
+  .lock-control {
+    width: 200px;
+    height: 40px;
+    position: relative;
+    background: transparent;
+    overflow: visible;
+    touch-action: none;
+  }
+
+  .lock-rail {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    right: 12px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24) 16%, rgba(255, 255, 255, 0.24) 84%, transparent);
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+  .lock-control:hover .lock-rail,
+  .lock-control.dragging .lock-rail { opacity: 1; }
+
+  .disc {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ring);
+    background: var(--fill);
+    color: var(--fg);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: translate3d(var(--x), -50%, 0) scale(var(--s));
+    opacity: var(--op);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    transition:
+      transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.28s ease,
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.28s ease;
+  }
+
+  .disc.c0 { --ring: rgba(74, 222, 128, 0.55); --fill: rgba(22, 46, 31, 0.90); --fg: #86efac; }
+  .disc.c1 { --ring: rgba(96, 165, 250, 0.55); --fill: rgba(21, 35, 58, 0.90); --fg: #93c5fd; }
+  .disc.c2 { --ring: rgba(248, 113, 113, 0.55); --fill: rgba(52, 23, 27, 0.90); --fg: #fca5a5; }
+
+  .disc svg {
+    width: 16px;
+    height: 16px;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .disc.is-active.c0 {
+    background: #1b5c33; border-color: #4ade80;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(34, 197, 94, 0.30);
+  }
+  .disc.is-active.c1 {
+    background: #1d4480; border-color: #60a5fa;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(59, 130, 246, 0.30);
+  }
+  .disc.is-active.c2 {
+    background: #6b2128; border-color: #f87171;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(239, 68, 68, 0.30);
+  }
+  .disc.is-active svg { opacity: 1; transform: scale(1); }
+
+  .disc:not(.is-active):hover {
+    opacity: 0.92;
+    transform: translate3d(var(--x), -50%, 0) scale(calc(var(--s) + 0.08));
+  }
+  .disc:not(.is-active):hover svg { opacity: 0.38; transform: scale(0.85); }
+
+  .lock-control[data-active="0"] .c0 { --x: 0px;   --s: 1;    --op: 1;    z-index: 3; }
+  .lock-control[data-active="0"] .c1 { --x: 152px; --s: 0.86; --op: 0.56; z-index: 2; }
+  .lock-control[data-active="0"] .c2 { --x: 168px; --s: 0.76; --op: 0.34; z-index: 1; }
+
+  .lock-control[data-active="1"] .c0 { --x: 0px;   --s: 0.84; --op: 0.46; z-index: 2; }
+  .lock-control[data-active="1"] .c1 { --x: 14px;  --s: 1;    --op: 1;    z-index: 3; }
+  .lock-control[data-active="1"] .c2 { --x: 168px; --s: 0.84; --op: 0.46; z-index: 2; }
+
+  .lock-control[data-active="2"] .c0 { --x: 0px;   --s: 0.76; --op: 0.34; z-index: 1; }
+  .lock-control[data-active="2"] .c1 { --x: 14px;  --s: 0.86; --op: 0.56; z-index: 2; }
+  .lock-control[data-active="2"] .c2 { --x: 28px;  --s: 1;    --op: 1;    z-index: 3; }
+
+  .state-label {
+    position: absolute;
+    top: 50%;
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: translate3d(-8px, -50%, 0);
+    transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .state-label.l0 { left: 42px; }
+  .state-label.l1 { left: 55px; }
+  .state-label.l2 { left: 71px; }
+
+  .lock-control[data-active="0"] .l0,
+  .lock-control[data-active="1"] .l1,
+  .lock-control[data-active="2"] .l2 {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0);
+  }
+
+  /* ==================================================
+     OUTPUT (Option A: Circular Disc Capsule Switch)
+     ================================================== */
+  .row-output { padding: 14px 14px 14px 18px; }
+  .output-text h3 { margin: 0 0 4px 0; font-size: 25px; font-weight: 600; }
+  .output-text p { margin: 0; font-size: 16.5px; line-height: 1.32; color: rgba(255, 255, 255, 0.65); }
+
+  .capsule-switch {
+    width: 82px;
+    height: 42px;
+    border-radius: 999px;
+    padding: 4px;
+    border: 1.5px solid rgba(74, 222, 128, 0.40);
+    background: rgba(16, 48, 28, 0.72);
+    display: flex;
+    align-items: center;
+    position: relative;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+    transition: background-color 0.28s ease, border-color 0.28s ease;
+  }
+  .capsule-switch.off {
+    background: rgba(56, 18, 22, 0.72);
+    border-color: rgba(248, 113, 113, 0.40);
+  }
+
+  /* Subtle inactive end-dot inside capsule */
+  .switch-dot {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .switch-dot.left  { left: 15px; background: rgba(74, 222, 128, 0.32); opacity: 1; }
+  .switch-dot.right { right: 15px; background: rgba(248, 113, 113, 0.32); opacity: 0; }
+  .capsule-switch.off .switch-dot.left  { opacity: 0; }
+  .capsule-switch.off .switch-dot.right { opacity: 1; }
+
+  /* Glowing 32px Circular Disc Thumb (matches Locking & Access discs) */
+  .switch-disc {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid #4ade80;
+    background: #1b5c33;
+    color: #86efac;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+    transform: translateX(39px);
+    box-shadow: -3px 0 10px rgba(0, 0, 0, 0.7), 0 0 14px rgba(34, 197, 94, 0.34);
+    transition:
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      color 0.25s ease,
+      box-shadow 0.28s ease;
+  }
+  .capsule-switch.off .switch-disc {
+    transform: translateX(0);
+    background: #6b2128;
+    border-color: #f87171;
+    color: #fca5a5;
+    box-shadow: 3px 0 10px rgba(0, 0, 0, 0.7), 0 0 14px rgba(239, 68, 68, 0.34);
+  }
+
+  .switch-disc svg {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .switch-disc .ic-on  { opacity: 1; transform: scale(1); }
+  .switch-disc .ic-off { opacity: 0; transform: scale(0.5); }
+  .capsule-switch.off .switch-disc .ic-on  { opacity: 0; transform: scale(0.5); }
+  .capsule-switch.off .switch-disc .ic-off { opacity: 1; transform: scale(1); }
+
+  /* ==================================================
+     VERTICAL ACCESS ZIPLINE (All 5 Icons Visible Open)
+     ================================================== */
+  #accessRow .row-top { align-items: flex-start; }
+
+  .v-zipline {
+    width: 200px;
+    height: 40px;
+    position: relative;
+    transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .v-zipline.open { height: 192px; }
+
+  .v-rail {
+    position: absolute;
+    left: 15px;
+    top: 18px;
+    bottom: 18px;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.16) 80%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+  .v-zipline.open .v-rail { opacity: 1; }
+
+  .v-item {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 200px;
+    height: 38px;
+    border: none;
+    padding: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transform: translate3d(0, var(--vy, 0px), 0);
+    opacity: var(--vop, 0);
+    z-index: var(--vz, 1);
+    pointer-events: none;
+    transition:
+      transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.26s ease;
+  }
+
+  .v-zipline:not(.open) .v-item.is-active { pointer-events: auto; }
+  .v-zipline:not(.open):hover .v-item.peek-1 { transform: translate3d(0, 9px, 0); opacity: 0.68; }
+  .v-zipline:not(.open):hover .v-item.peek-2 { transform: translate3d(0, 14px, 0); opacity: 0.40; }
+
+  .v-zipline.open .v-item { opacity: 1; pointer-events: auto; z-index: 3; }
+  .v-zipline.open .v-item[data-rank="0"] { transform: translate3d(0, 0px, 0); }
+  .v-zipline.open .v-item[data-rank="1"] { transform: translate3d(0, 38px, 0); }
+  .v-zipline.open .v-item[data-rank="2"] { transform: translate3d(0, 76px, 0); }
+  .v-zipline.open .v-item[data-rank="3"] { transform: translate3d(0, 114px, 0); }
+  .v-zipline.open .v-item[data-rank="4"] { transform: translate3d(0, 152px, 0); }
+
+  .v-disc {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ring);
+    background: var(--fill);
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: scale(var(--vs, 0.82));
+    box-shadow: 0 3px 9px rgba(0, 0, 0, 0.65);
+    transition:
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.25s ease,
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+
+  .v-item[data-rank="0"] { --ring: rgba(240, 196, 25, 0.6);  --fill: rgba(54, 44, 14, 0.92); --fg: #fde047; --afill: #5e4b11; --aring: #facc15; --aglow: rgba(240,196,25,0.34); }
+  .v-item[data-rank="1"] { --ring: rgba(45, 212, 191, 0.55); --fill: rgba(16, 46, 44, 0.92); --fg: #5eead4; --afill: #14544e; --aring: #2dd4bf; --aglow: rgba(45,212,191,0.30); }
+  .v-item[data-rank="2"] { --ring: rgba(96, 165, 250, 0.55); --fill: rgba(21, 35, 58, 0.92); --fg: #93c5fd; --afill: #1d4480; --aring: #60a5fa; --aglow: rgba(59,130,246,0.32); }
+  .v-item[data-rank="3"] { --ring: rgba(192, 132, 252, 0.55);--fill: rgba(42, 24, 58, 0.92); --fg: #d8b4fe; --afill: #4c2373; --aring: #c084fc; --aglow: rgba(168,85,247,0.32); }
+  .v-item[data-rank="4"] { --ring: rgba(248, 113, 113, 0.55);--fill: rgba(52, 23, 27, 0.92); --fg: #fca5a5; --afill: #6b2128; --aring: #f87171; --aglow: rgba(239,68,68,0.32); }
+
+  /* Hidden on collapsed peeking rims, clearly visible on ALL 5 when open */
+  .v-disc svg {
+    width: 15px;
+    height: 15px;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .v-item.is-active .v-disc {
+    transform: scale(1);
+    background: var(--afill);
+    border-color: var(--aring);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.72), 0 0 14px var(--aglow);
+  }
+  .v-item.is-active .v-disc svg { opacity: 1; transform: scale(1); }
+
+  /* Open state: all inactive discs show crisp icons */
+  .v-zipline.open .v-item:not(.is-active) .v-disc {
+    transform: scale(0.88);
+    opacity: 0.85;
+  }
+  .v-zipline.open .v-item:not(.is-active) .v-disc svg {
+    opacity: 0.82;
+    transform: scale(0.92);
+  }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc {
+    transform: scale(0.98);
+    opacity: 1;
+    border-color: var(--aring);
+  }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .v-label {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.74);
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: translateX(-5px);
+    transition: opacity 0.22s ease, transform 0.28s ease, color 0.2s ease;
+  }
+
+  .v-item.is-active .v-label,
+  .v-zipline.open .v-item .v-label { opacity: 1; transform: translateX(0); }
+  .v-item.is-active .v-label,
+  .v-zipline.open .v-item:hover .v-label { color: #ffffff; }
+</style>
+</head>
+<body>
+
+  <div class="bg-layer bg-floor"></div>
+  <div class="bg-layer bg-sky"></div>
+
+  <div class="stage">
+    <div class="modal" id="modal">
+      <div class="header">
+        <svg width="32" height="32" viewBox="-18 -18 36 36" fill="#ffffff">
+          <circle r="9.5" fill="none" stroke="#ffffff" stroke-width="6.5"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(0)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(45)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(90)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(135)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(180)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(225)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(270)"/>
+          <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(315)"/>
+        </svg>
+        <span>Basic Storage</span>
+      </div>
+
+      <div class="scroll-area" id="scrollArea">
+        <div class="section-bar">Storage</div>
+
+        <!-- Holds: Clean quiet read-only capsule -->
+        <div class="row">
+          <div class="row-top">
+            <span class="row-label">Holds</span>
+            <div class="status-pill">Empty</div>
+          </div>
+        </div>
+
+        <!-- Limit: Capsule Input Pill + Active Row Tint -->
+        <div class="row" id="limitRow">
+          <div class="row-tint-layer">
+            <div class="row-sweep"></div>
+            <div class="row-spotlight"></div>
+          </div>
+
+          <div class="row-top">
+            <span class="row-label">Limit</span>
+            <div class="limit-capsule" id="limitCapsule">
+              <span class="limit-icon">
+                <!-- Infinity icon (No limit) -->
+                <svg class="ic-inf" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 10 C8.5 6.8, 4 6.8, 4 10 C4 13.2, 8.5 13.2, 10 10 C11.5 6.8, 16 6.8, 16 10 C16 13.2, 11.5 13.2, 10 10"/>
+                </svg>
+                <!-- Cap icon (Limit active) -->
+                <svg class="ic-cap" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4.5 5.5h11M10 8.5v7M7 11.5l3-3 3 3"/>
+                </svg>
+              </span>
+
+              <input
+                type="text"
+                inputmode="numeric"
+                class="limit-input"
+                id="limitInput"
+                placeholder="No limit"
+                maxlength="6"
+              />
+
+              <button class="limit-clear" id="limitClear" type="button" aria-label="Clear limit">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M4 4l8 8M12 4l-8 8"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Locking: Horizontal Zipline -->
+        <div class="row tinted" id="lockingRow" data-state="1">
+          <div class="row-tint-layer">
+            <div class="row-sweep"></div>
+            <div class="row-spotlight"></div>
+          </div>
+
+          <div class="row-top">
+            <span class="row-label">Locking</span>
+            <div class="lock-control" id="lockControl" data-active="1">
+              <div class="lock-rail"></div>
+
+              <button class="disc c0" data-index="0" aria-label="Unlocked">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="9.5" width="12" height="8" rx="2"/>
+                  <path d="M7 9.5V6.8a3 3 0 0 1 5.5-1.6"/>
+                </svg>
+              </button>
+
+              <button class="disc c1 is-active" data-index="1" aria-label="Player Only">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="10" cy="6.5" r="3"/>
+                  <path d="M4.5 17a5.5 5.5 0 0 1 11 0"/>
+                </svg>
+              </button>
+
+              <button class="disc c2" data-index="2" aria-label="Locked">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="9.5" width="12" height="8" rx="2"/>
+                  <path d="M7 9.5V6.8a3 3 0 0 1 6 0v2.7"/>
+                </svg>
+              </button>
+
+              <span class="state-label l0">Unlocked</span>
+              <span class="state-label l1">Player Only</span>
+              <span class="state-label l2">Locked</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-bar">Output</div>
+
+        <!-- Output: Circular Disc Capsule Switch + Row Tint -->
+        <div class="row row-output tinted" id="outputRow" data-on="1">
+          <div class="row-tint-layer">
+            <div class="row-sweep"></div>
+            <div class="row-spotlight"></div>
+          </div>
+
+          <div class="row-top">
+            <div class="output-text">
+              <h3>Output</h3>
+              <p>Gives the items back one by one on<br>the output side</p>
+            </div>
+            <button class="capsule-switch" id="outputToggle" type="button" role="switch" aria-checked="true" aria-label="Toggle Output">
+              <span class="switch-dot left"></span>
+              <span class="switch-dot right"></span>
+              <span class="switch-disc">
+                <svg class="ic-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 10h10M11.5 6.5L15 10l-3.5 3.5"/>
+                </svg>
+                <svg class="ic-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M6.5 6.5l7 7M13.5 6.5l-7 7"/>
+                </svg>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-bar">Access</div>
+
+        <!-- Access: Vertical Zipline (all 5 icons visible when open) -->
+        <div class="row tinted" id="accessRow" data-rank="0" style="--spot-x: 245px; --spot-y: -90px;">
+          <div class="row-tint-layer">
+            <div class="row-sweep"></div>
+            <div class="row-spotlight"></div>
+          </div>
+
+          <div class="row-top">
+            <span class="row-label">Who can use it</span>
+
+            <div class="v-zipline" id="accessZipline">
+              <div class="v-rail"></div>
+
+              <button class="v-item is-active" data-rank="0">
+                <span class="v-disc">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                    <polygon points="10,2.8 12.2,7.3 17.2,8 13.6,11.5 14.5,16.5 10,14.1 5.5,16.5 6.4,11.5 2.8,8 7.8,7.3"/>
+                  </svg>
+                </span>
+                <span class="v-label">Default</span>
+              </button>
+
+              <button class="v-item" data-rank="1">
+                <span class="v-disc">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="10" cy="6.5" r="3"/>
+                    <path d="M4.5 17a5.5 5.5 0 0 1 11 0"/>
+                  </svg>
+                </span>
+                <span class="v-label">Guest and above</span>
+              </button>
+
+              <button class="v-item" data-rank="2">
+                <span class="v-disc">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3l6 2.5v4.6c0 3.6-2.5 6.2-6 7.3-3.5-1.1-6-3.7-6-7.3V5.5L10 3z"/>
+                  </svg>
+                </span>
+                <span class="v-label">Trusted and above</span>
+              </button>
+
+              <button class="v-item" data-rank="3">
+                <span class="v-disc">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="7.2" cy="10" r="3"/>
+                    <path d="M10.2 10h6.8M14.5 10v2.6M17 10v2"/>
+                  </svg>
+                </span>
+                <span class="v-label">Co-Owner and above</span>
+              </button>
+
+              <button class="v-item" data-rank="4">
+                <span class="v-disc">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3.5 14.8L5 6.8l5 3.6 5-3.6 1.5 8z"/>
+                  </svg>
+                </span>
+                <span class="v-label">Owner only</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const modal = document.getElementById('modal');
+  const scrollArea = document.getElementById('scrollArea');
+  let currentScale = 1;
+
+  /* ===== ROBLOX-STYLE VIEWPORT SCALING ===== */
+  function fitModal() {
+    const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const isShortLandscape = vw > vh && vh < 680;
+
+    const scrollH = isShortLandscape ? 420 : 586;
+    const naturalH = 66 + scrollH;
+    scrollArea.style.height = scrollH + 'px';
+
+    const maxW = vw * 0.93;
+    const maxH = vh * (isShortLandscape ? 0.91 : 0.90);
+    currentScale = Math.min(maxW / 576, maxH / naturalH, 1);
+
+    modal.style.transform = `scale(${currentScale.toFixed(4)})`;
+  }
+
+  fitModal();
+  window.addEventListener('resize', fitModal);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitModal);
+
+  /* ===== LIMIT CAPSULE + ACTIVE ROW TINT ===== */
+  const limitRow = document.getElementById('limitRow');
+  const limitCapsule = document.getElementById('limitCapsule');
+  const limitInput = document.getElementById('limitInput');
+  const limitClear = document.getElementById('limitClear');
+
+  function syncLimit() {
+    const hasVal = limitInput.value.length > 0;
+    limitCapsule.classList.toggle('has-value', hasVal);
+    limitRow.classList.toggle('tinted', hasVal);
+  }
+
+  limitInput.addEventListener('input', () => {
+    limitInput.value = limitInput.value.replace(/[^0-9]/g, '');
+    syncLimit();
+  });
+
+  limitClear.addEventListener('click', () => {
+    limitInput.value = '';
+    syncLimit();
+    limitInput.focus();
+  });
+
+  /* ===== HORIZONTAL LOCKING ZIPLINE ===== */
+  const lockControl = document.getElementById('lockControl');
+  const lockingRow = document.getElementById('lockingRow');
+  const discs = Array.from(lockControl.querySelectorAll('.disc'));
+  let currentLockIdx = 1;
+
+  function setLockState(idx) {
+    idx = Math.max(0, Math.min(2, idx));
+    currentLockIdx = idx;
+    lockControl.setAttribute('data-active', String(idx));
+    lockingRow.setAttribute('data-state', String(idx));
+    discs.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+  }
+
+  discs.forEach((disc) => {
+    disc.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLockState(Number(disc.dataset.index));
+    });
+  });
+
+  let startX = null;
+  let startIdx = 1;
+  lockControl.addEventListener('pointerdown', (e) => {
+    startX = e.clientX;
+    startIdx = currentLockIdx;
+    lockControl.classList.add('dragging');
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    const dx = (e.clientX - startX) / currentScale;
+    if (Math.abs(dx) > 20) setLockState(startIdx + Math.round(dx / 45));
+  });
+  window.addEventListener('pointerup', () => {
+    startX = null;
+    lockControl.classList.remove('dragging');
+  });
+
+  /* ===== OUTPUT CAPSULE SWITCH + ROW TINT ===== */
+  const outputRow = document.getElementById('outputRow');
+  const outputToggle = document.getElementById('outputToggle');
+
+  outputToggle.addEventListener('click', () => {
+    const isOff = outputToggle.classList.toggle('off');
+    outputToggle.setAttribute('aria-checked', String(!isOff));
+    outputRow.setAttribute('data-on', isOff ? '0' : '1');
+  });
+
+  /* ===== VERTICAL ACCESS ZIPLINE ===== */
+  const accessRow = document.getElementById('accessRow');
+  const accessZipline = document.getElementById('accessZipline');
+  const vItems = Array.from(accessZipline.querySelectorAll('.v-item'));
+  let currentRank = 0;
+  let zipCloseTimer = null;
+
+  function updateVerticalStack() {
+    const isOpen = accessZipline.classList.contains('open');
+    let peekCount = 0;
+
+    vItems.forEach((item, i) => {
+      item.classList.remove('peek-1', 'peek-2');
+      item.classList.toggle('is-active', i === currentRank);
+
+      if (i === currentRank) {
+        item.style.setProperty('--vy', '1px');
+        item.style.setProperty('--vop', '1');
+        item.style.setProperty('--vz', '5');
+        item.style.setProperty('--vs', '1');
+      } else {
+        peekCount++;
+        if (peekCount === 1) {
+          item.classList.add('peek-1');
+          item.style.setProperty('--vy', '6px');
+          item.style.setProperty('--vop', '0.52');
+          item.style.setProperty('--vz', '3');
+          item.style.setProperty('--vs', '0.84');
+        } else if (peekCount === 2) {
+          item.classList.add('peek-2');
+          item.style.setProperty('--vy', '10px');
+          item.style.setProperty('--vop', '0.28');
+          item.style.setProperty('--vz', '2');
+          item.style.setProperty('--vs', '0.72');
+        } else {
+          item.style.setProperty('--vy', '8px');
+          item.style.setProperty('--vop', '0');
+          item.style.setProperty('--vz', '1');
+          item.style.setProperty('--vs', '0.68');
+        }
+      }
+    });
+
+    const spotY = isOpen ? (-90 + currentRank * 38) : -90;
+    accessRow.style.setProperty('--spot-y', spotY + 'px');
+  }
+
+  vItems.forEach((item) => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const clickedIdx = Number(item.dataset.rank);
+      if (!accessZipline.classList.contains('open')) {
+        accessZipline.classList.add('open');
+        updateVerticalStack();
+        setTimeout(() => { scrollArea.scrollTop = scrollArea.scrollHeight; }, 120);
+      } else {
+        currentRank = clickedIdx;
+        accessRow.setAttribute('data-rank', String(clickedIdx));
+        updateVerticalStack();
+        clearTimeout(zipCloseTimer);
+        zipCloseTimer = setTimeout(() => {
+          accessZipline.classList.remove('open');
+          updateVerticalStack();
+        }, 250);
+      }
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (accessZipline.classList.contains('open') && !accessZipline.contains(e.target)) {
+      accessZipline.classList.remove('open');
+      updateVerticalStack();
+    }
+  });
+
+  updateVerticalStack();
+</script>
+</body>
+</html>
