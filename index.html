@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Basic Storage – Horizontal & Vertical Zipline Redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; user-select: none; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-family: 'Montserrat', 'Segoe UI', system-ui, sans-serif;
+    padding: 24px;
+    transition: background 0.3s ease;
+  }
+
+  /* Preview Backgrounds */
+  body.bg-plum {
+    background:
+      radial-gradient(circle at 25% 20%, rgba(160, 48, 128, 0.45), transparent 55%),
+      radial-gradient(circle at 80% 75%, rgba(92, 22, 72, 0.6), transparent 55%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 36px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.06) 0 2px, transparent 2px 36px),
+      #5c1949;
+  }
+  body.bg-dark {
+    background:
+      radial-gradient(circle at 30% 15%, rgba(120, 75, 175, 0.5), transparent 50%),
+      linear-gradient(180deg, #1a102c 0%, #2f1f54 45%, #3d3018 46%, #4e3b17 100%);
+  }
+  body.bg-checker {
+    background-color: #ffffff;
+    background-image:
+      linear-gradient(45deg, #d8d8d8 25%, transparent 25%),
+      linear-gradient(-45deg, #d8d8d8 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #d8d8d8 75%),
+      linear-gradient(-45deg, transparent 75%, #d8d8d8 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  }
+
+  /* Main Modal */
+  .modal {
+    width: 576px;
+    max-width: 100%;
+    border-radius: 10px;
+    background: rgba(20, 20, 24, 0.66);
+    color: #ffffff;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
+  }
+
+  .header {
+    height: 66px;
+    flex-shrink: 0;
+    padding: 0 18px;
+    background: rgba(13, 13, 16, 0.86);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  /* Scrollable Board */
+  .scroll-area {
+    height: 586px;
+    overflow-y: auto;
+    padding: 14px 12px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    scroll-behavior: smooth;
+  }
+  .scroll-area::-webkit-scrollbar { width: 6px; }
+  .scroll-area::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
+  .scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.36);
+    border-radius: 4px;
+  }
+  .scroll-area::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.55); }
+
+  .section-bar {
+    height: 54px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    border-radius: 8px;
+    background: rgba(12, 12, 15, 0.76);
+    display: flex;
+    align-items: center;
+    font-size: 26px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .section-bar:first-child { margin-top: 0; }
+
+  /* Rows */
+  .row {
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: rgba(20, 20, 24, 0.56);
+    padding: 9px 14px 9px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 0.35s ease;
+  }
+
+  .row-top {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .row-label {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 40px;
+  }
+
+  /* ==================================================
+     ROW TINT + DISC-TRACKING SPOTLIGHT + EDGE SHIMMER
+     ================================================== */
+  .row-tint-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 0;
+  }
+  .row.tinted .row-tint-layer { opacity: 1; }
+
+  /* Right-sweep ambient tint */
+  .row-sweep {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 36%, rgba(var(--tint), 0.21) 100%);
+    transition: background 0.35s ease;
+  }
+
+  /* Soft radial spotlight that glides with the active disc */
+  .row-spotlight {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    left: 0;
+    top: 0;
+    background: radial-gradient(circle, rgba(var(--tint), 0.24) 0%, transparent 68%);
+    transform: translate3d(var(--spot-x, 230px), var(--spot-y, -90px), 0);
+    transition:
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      background 0.35s ease;
+  }
+
+  /* Subtle matching 1.5px shimmer along the right edge */
+  .row.tinted {
+    box-shadow: inset -2px 0 0 rgba(var(--tint), 0.52);
+  }
+
+  /* Locking row tint colors */
+  #lockingRow[data-state="0"] { --tint: 34, 197, 94;   --spot-x: 230px; --spot-y: -90px; }
+  #lockingRow[data-state="1"] { --tint: 59, 130, 246;  --spot-x: 246px; --spot-y: -90px; }
+  #lockingRow[data-state="2"] { --tint: 239, 68, 68;   --spot-x: 262px; --spot-y: -90px; }
+
+  /* Access row tint colors (Default = warm game gold) */
+  #accessRow[data-rank="0"] { --tint: 240, 196, 25; }
+  #accessRow[data-rank="1"] { --tint: 45, 212, 191; }
+  #accessRow[data-rank="2"] { --tint: 59, 130, 246; }
+  #accessRow[data-rank="3"] { --tint: 168, 85, 247; }
+  #accessRow[data-rank="4"] { --tint: 239, 68, 68;  }
+
+  /* ==================================================
+     UNIFIED 200px RIGHT COLUMN CONTROLS
+     ================================================== */
+  .status-pill {
+    width: 200px;
+    height: 38px;
+    border-radius: 6px;
+    background: rgba(10, 10, 13, 0.34);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    font-weight: 600;
+    color: #ffffff;
+    cursor: default;
+  }
+
+  .limit-input {
+    width: 200px;
+    height: 38px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: rgba(8, 8, 11, 0.74);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 19px;
+    font-weight: 500;
+    text-align: center;
+    outline: none;
+    user-select: text;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+  .limit-input::placeholder { color: rgba(255, 255, 255, 0.42); }
+  .limit-input:focus {
+    background: rgba(6, 6, 9, 0.88);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  /* ==================================================
+     HORIZONTAL ZIPLINE: LOCKING (200px)
+     ================================================== */
+  .lock-control {
+    width: 200px;
+    height: 40px;
+    position: relative;
+    background: transparent;
+    border: none;
+    overflow: visible;
+    touch-action: none;
+  }
+
+  /* Hover / Drag-only tapered rail */
+  .lock-rail {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    right: 12px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24) 16%, rgba(255, 255, 255, 0.24) 84%, transparent);
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+  .lock-control:hover .lock-rail,
+  .lock-control.dragging .lock-rail {
+    opacity: 1;
+  }
+
+  .disc {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ring);
+    background: var(--fill);
+    color: var(--fg);
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform: translate3d(var(--x), -50%, 0) scale(var(--s));
+    opacity: var(--op);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    transition:
+      transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.28s ease,
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.28s ease;
+  }
+
+  .disc.c0 { --ring: rgba(74, 222, 128, 0.55); --fill: rgba(22, 46, 31, 0.90); --fg: #86efac; }
+  .disc.c1 { --ring: rgba(96, 165, 250, 0.55); --fill: rgba(21, 35, 58, 0.90); --fg: #93c5fd; }
+  .disc.c2 { --ring: rgba(248, 113, 113, 0.55); --fill: rgba(52, 23, 27, 0.90); --fg: #fca5a5; }
+
+  .disc svg {
+    width: 16px;
+    height: 16px;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .disc.is-active.c0 {
+    background: #1b5c33; border-color: #4ade80;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(34, 197, 94, 0.30);
+  }
+  .disc.is-active.c1 {
+    background: #1d4480; border-color: #60a5fa;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(59, 130, 246, 0.30);
+  }
+  .disc.is-active.c2 {
+    background: #6b2128; border-color: #f87171;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.78), 0 0 14px rgba(239, 68, 68, 0.30);
+  }
+  .disc.is-active svg { opacity: 1; transform: scale(1); }
+
+  .disc:not(.is-active):hover {
+    opacity: 0.92;
+    transform: translate3d(var(--x), -50%, 0) scale(calc(var(--s) + 0.08));
+  }
+  .disc:not(.is-active):hover svg { opacity: 0.38; transform: scale(0.85); }
+
+  .lock-control[data-active="0"] .c0 { --x: 0px;   --s: 1;    --op: 1;    z-index: 3; }
+  .lock-control[data-active="0"] .c1 { --x: 152px; --s: 0.86; --op: 0.56; z-index: 2; }
+  .lock-control[data-active="0"] .c2 { --x: 168px; --s: 0.76; --op: 0.34; z-index: 1; }
+
+  .lock-control[data-active="1"] .c0 { --x: 0px;   --s: 0.84; --op: 0.46; z-index: 2; }
+  .lock-control[data-active="1"] .c1 { --x: 14px;  --s: 1;    --op: 1;    z-index: 3; }
+  .lock-control[data-active="1"] .c2 { --x: 168px; --s: 0.84; --op: 0.46; z-index: 2; }
+
+  .lock-control[data-active="2"] .c0 { --x: 0px;   --s: 0.76; --op: 0.34; z-index: 1; }
+  .lock-control[data-active="2"] .c1 { --x: 14px;  --s: 0.86; --op: 0.56; z-index: 2; }
+  .lock-control[data-active="2"] .c2 { --x: 28px;  --s: 1;    --op: 1;    z-index: 3; }
+
+  .state-label {
+    position: absolute;
+    top: 50%;
+    font-size: 16px;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: translate3d(-8px, -50%, 0);
+    transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .state-label.l0 { left: 42px; }
+  .state-label.l1 { left: 55px; }
+  .state-label.l2 { left: 71px; }
+
+  .lock-control[data-active="0"] .l0,
+  .lock-control[data-active="1"] .l1,
+  .lock-control[data-active="2"] .l2 {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0);
+  }
+
+  /* ==================================================
+     VERTICAL ZIPLINE: ACCESS ("Who can use it")
+     Collapsed = stacked vertical deck (200px aligned)
+     Hover (closed) = subtle card-fan peek (no shift)
+     Click = unzips all 5 discs smoothly down a rail
+     ================================================== */
+  #accessRow .row-top {
+    align-items: flex-start;
+  }
+
+  .v-zipline {
+    width: 200px;
+    height: 40px;
+    position: relative;
+    transition: height 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .v-zipline.open {
+    height: 192px; /* 5 items x 38px + 2px */
+  }
+
+  /* Vertical rail appears smoothly when unzipped */
+  .v-rail {
+    position: absolute;
+    left: 15px;
+    top: 18px;
+    bottom: 18px;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.16) 80%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+  .v-zipline.open .v-rail { opacity: 1; }
+
+  /* Vertical zipline option rows */
+  .v-item {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 200px;
+    height: 38px;
+    border: none;
+    padding: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transform: translate3d(0, var(--vy, 0px), 0);
+    opacity: var(--vop, 0);
+    z-index: var(--vz, 1);
+    pointer-events: none;
+    transition:
+      transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.26s ease;
+  }
+
+  /* When collapsed: only the active item receives click to unzip */
+  .v-zipline:not(.open) .v-item.is-active {
+    pointer-events: auto;
+  }
+
+  /* Hover peek when collapsed: gently fan out stacked discs underneath */
+  .v-zipline:not(.open):hover .v-item.peek-1 {
+    transform: translate3d(0, 9px, 0);
+    opacity: 0.68;
+  }
+  .v-zipline:not(.open):hover .v-item.peek-2 {
+    transform: translate3d(0, 14px, 0);
+    opacity: 0.40;
+  }
+
+  /* When OPEN: every item slides to its vertical slot */
+  .v-zipline.open .v-item {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 3;
+  }
+  .v-zipline.open .v-item[data-rank="0"] { transform: translate3d(0, 0px, 0); }
+  .v-zipline.open .v-item[data-rank="1"] { transform: translate3d(0, 38px, 0); }
+  .v-zipline.open .v-item[data-rank="2"] { transform: translate3d(0, 76px, 0); }
+  .v-zipline.open .v-item[data-rank="3"] { transform: translate3d(0, 114px, 0); }
+  .v-zipline.open .v-item[data-rank="4"] { transform: translate3d(0, 152px, 0); }
+
+  /* Vertical Disc Node */
+  .v-disc {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ring);
+    background: var(--fill);
+    color: var(--fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: scale(var(--vs, 0.82));
+    box-shadow: 0 3px 9px rgba(0, 0, 0, 0.65);
+    transition:
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+
+  /* Rank color palettes */
+  .v-item[data-rank="0"] { --ring: rgba(240, 196, 25, 0.6);  --fill: rgba(54, 44, 14, 0.92); --fg: #fde047; --afill: #5e4b11; --aring: #facc15; --aglow: rgba(240,196,25,0.34); }
+  .v-item[data-rank="1"] { --ring: rgba(45, 212, 191, 0.55); --fill: rgba(16, 46, 44, 0.92); --fg: #5eead4; --afill: #14544e; --aring: #2dd4bf; --aglow: rgba(45,212,191,0.30); }
+  .v-item[data-rank="2"] { --ring: rgba(96, 165, 250, 0.55); --fill: rgba(21, 35, 58, 0.92); --fg: #93c5fd; --afill: #1d4480; --aring: #60a5fa; --aglow: rgba(59,130,246,0.32); }
+  .v-item[data-rank="3"] { --ring: rgba(192, 132, 252, 0.55);--fill: rgba(42, 24, 58, 0.92); --fg: #d8b4fe; --afill: #4c2373; --aring: #c084fc; --aglow: rgba(168,85,247,0.32); }
+  .v-item[data-rank="4"] { --ring: rgba(248, 113, 113, 0.55);--fill: rgba(52, 23, 27, 0.92); --fg: #fca5a5; --afill: #6b2128; --aring: #f87171; --aglow: rgba(239,68,68,0.32); }
+
+  .v-disc svg {
+    width: 15px;
+    height: 15px;
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .v-item.is-active .v-disc {
+    transform: scale(1);
+    background: var(--afill);
+    border-color: var(--aring);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.72), 0 0 14px var(--aglow);
+  }
+  .v-item.is-active .v-disc svg { opacity: 1; transform: scale(1); }
+
+  /* Open hover feedback on vertical zipline */
+  .v-zipline.open .v-item:not(.is-active) .v-disc {
+    transform: scale(0.84);
+    opacity: 0.72;
+  }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc {
+    transform: scale(0.96);
+    opacity: 1;
+    border-color: var(--aring);
+  }
+  .v-zipline.open .v-item:not(.is-active):hover .v-disc svg {
+    opacity: 0.48;
+    transform: scale(0.88);
+  }
+
+  /* Vertical Labels */
+  .v-label {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.70);
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: translateX(-5px);
+    transition: opacity 0.22s ease, transform 0.28s ease, color 0.2s ease;
+  }
+
+  .v-item.is-active .v-label {
+    opacity: 1;
+    transform: translateX(0);
+    color: #ffffff;
+  }
+  .v-zipline.open .v-item .v-label {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  .v-zipline.open .v-item:hover .v-label {
+    color: #ffffff;
+  }
+
+  /* Output Toggle Row */
+  .row-output { padding: 14px 14px 14px 18px; }
+  .output-text h3 { margin: 0 0 4px 0; font-size: 25px; font-weight: 600; }
+  .output-text p { margin: 0; font-size: 16.5px; line-height: 1.32; color: rgba(255, 255, 255, 0.65); }
+
+  .toggle {
+    width: 76px;
+    height: 44px;
+    border-radius: 8px;
+    background: #12991b;
+    padding: 5px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.22s ease;
+  }
+  .toggle.off { background: #961418; }
+  .toggle-thumb {
+    width: 32px;
+    height: 34px;
+    border-radius: 5px;
+    background: #d4d7dc;
+    transform: translateX(34px);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toggle.off .toggle-thumb { transform: translateX(0); }
+
+  /* Old Dropdown Styles (for clean Before/After Compare) */
+  .dropdown-trigger {
+    width: 200px;
+    height: 38px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(8, 8, 11, 0.74);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 0 28px 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+  }
+  .dropdown-trigger:hover { background: rgba(8, 8, 11, 0.9); }
+  .dropdown-trigger .chev {
+    position: absolute;
+    right: 11px;
+    transition: transform 0.24s ease;
+  }
+  .row.old-open .dropdown-trigger .chev { transform: rotate(180deg); }
+
+  .accordion-list {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), margin-top 0.26s ease;
+    position: relative;
+    z-index: 2;
+  }
+  .row.old-open .accordion-list {
+    grid-template-rows: 1fr;
+    margin-top: 10px;
+  }
+  .accordion-inner {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .accordion-opt {
+    width: 100%;
+    height: 32px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(10, 10, 13, 0.72);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 14.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .accordion-opt:hover { background: rgba(28, 28, 36, 0.88); }
+  .accordion-opt.selected { color: #f0c419; }
+
+  .hidden { display: none !important; }
+
+  /* Preview Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(15, 15, 20, 0.86);
+    padding: 8px 12px;
+    border-radius: 10px;
+  }
+  .toolbar button {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-family: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .toolbar button:hover { background: rgba(255, 255, 255, 0.22); }
+  .toolbar button.on {
+    background: rgba(96, 165, 250, 0.35);
+    border-color: #60a5fa;
+  }
+</style>
+</head>
+<body class="bg-plum">
+
+  <div class="modal">
+    <div class="header">
+      <svg width="32" height="32" viewBox="-18 -18 36 36" fill="#ffffff">
+        <circle r="9.5" fill="none" stroke="#ffffff" stroke-width="6.5"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(0)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(45)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(90)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(135)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(180)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(225)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(270)"/>
+        <rect x="-3.2" y="-17" width="6.4" height="6" rx="1.2" transform="rotate(315)"/>
+      </svg>
+      <span>Basic Storage</span>
+    </div>
+
+    <div class="scroll-area" id="scrollArea">
+      <div class="section-bar">Storage</div>
+
+      <!-- Holds (Read-only lighter opacity) -->
+      <div class="row">
+        <div class="row-top">
+          <span class="row-label">Holds</span>
+          <div class="status-pill">Empty</div>
+        </div>
+      </div>
+
+      <!-- Limit (Editable darker opacity) -->
+      <div class="row">
+        <div class="row-top">
+          <span class="row-label">Limit</span>
+          <input
+            type="text"
+            class="limit-input"
+            placeholder="No limit"
+            maxlength="6"
+            oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+            title="Click to type a number (e.g. 52)"
+          />
+        </div>
+      </div>
+
+      <!-- LOCKING: Horizontal Zipline + Hover-Only Rail + Disc-Tracking Row Tint -->
+      <div class="row tinted" id="lockingRow" data-state="1">
+        <div class="row-tint-layer">
+          <div class="row-sweep"></div>
+          <div class="row-spotlight"></div>
+        </div>
+
+        <div class="row-top">
+          <span class="row-label">Locking</span>
+
+          <div class="lock-control" id="lockControl" data-active="1" title="Click a circle or drag left/right">
+            <div class="lock-rail"></div>
+
+            <button class="disc c0" data-index="0" aria-label="Unlocked">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="9.5" width="12" height="8" rx="2"/>
+                <path d="M7 9.5V6.8a3 3 0 0 1 5.5-1.6"/>
+              </svg>
+            </button>
+
+            <button class="disc c1 is-active" data-index="1" aria-label="Player Only">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="10" cy="6.5" r="3"/>
+                <path d="M4.5 17a5.5 5.5 0 0 1 11 0"/>
+              </svg>
+            </button>
+
+            <button class="disc c2" data-index="2" aria-label="Locked">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="9.5" width="12" height="8" rx="2"/>
+                <path d="M7 9.5V6.8a3 3 0 0 1 6 0v2.7"/>
+              </svg>
+            </button>
+
+            <span class="state-label l0">Unlocked</span>
+            <span class="state-label l1">Player Only</span>
+            <span class="state-label l2">Locked</span>
+          </div>
+
+          <!-- Old Locking Dropdown (Compare Mode) -->
+          <button class="dropdown-trigger hidden" id="oldLockTrigger">
+            <span id="oldLockLabel">Player Only</span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6l5 5 5-5"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="accordion-list hidden" id="oldLockList">
+          <div class="accordion-inner">
+            <button class="accordion-opt" data-lock-idx="0">Unlocked</button>
+            <button class="accordion-opt selected" data-lock-idx="1">Player Only</button>
+            <button class="accordion-opt" data-lock-idx="2">Locked</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-bar">Output</div>
+
+      <!-- Output Toggle (Red OFF / Green ON) -->
+      <div class="row row-output">
+        <div class="row-top">
+          <div class="output-text">
+            <h3>Output</h3>
+            <p>Gives the items back one by one on<br>the output side</p>
+          </div>
+          <div class="toggle off" id="outputToggle" title="Click to toggle ON/OFF">
+            <div class="toggle-thumb"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-bar">Access</div>
+
+      <!-- ACCESS: Vertical Zipline + Hover Stack Peek + Rank-Coded Row Tint -->
+      <div class="row tinted" id="accessRow" data-rank="0" style="--spot-x: 245px; --spot-y: -90px;">
+        <div class="row-tint-layer">
+          <div class="row-sweep"></div>
+          <div class="row-spotlight" id="accessSpotlight"></div>
+        </div>
+
+        <div class="row-top">
+          <span class="row-label">Who can use it</span>
+
+          <!-- NEW: Vertical Zipline Control -->
+          <div class="v-zipline" id="accessZipline" title="Click to unzip access levels">
+            <div class="v-rail"></div>
+
+            <!-- 0: Default (Star) -->
+            <button class="v-item is-active" data-rank="0">
+              <span class="v-disc">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+                  <polygon points="10,2.8 12.2,7.3 17.2,8 13.6,11.5 14.5,16.5 10,14.1 5.5,16.5 6.4,11.5 2.8,8 7.8,7.3"/>
+                </svg>
+              </span>
+              <span class="v-label">Default</span>
+            </button>
+
+            <!-- 1: Guest and above (Person) -->
+            <button class="v-item" data-rank="1">
+              <span class="v-disc">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="10" cy="6.5" r="3"/>
+                  <path d="M4.5 17a5.5 5.5 0 0 1 11 0"/>
+                </svg>
+              </span>
+              <span class="v-label">Guest and above</span>
+            </button>
+
+            <!-- 2: Trusted and above (Shield) -->
+            <button class="v-item" data-rank="2">
+              <span class="v-disc">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 3l6 2.5v4.6c0 3.6-2.5 6.2-6 7.3-3.5-1.1-6-3.7-6-7.3V5.5L10 3z"/>
+                </svg>
+              </span>
+              <span class="v-label">Trusted and above</span>
+            </button>
+
+            <!-- 3: Co-Owner and above (Key) -->
+            <button class="v-item" data-rank="3">
+              <span class="v-disc">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="7.2" cy="10" r="3"/>
+                  <path d="M10.2 10h6.8M14.5 10v2.6M17 10v2"/>
+                </svg>
+              </span>
+              <span class="v-label">Co-Owner and above</span>
+            </button>
+
+            <!-- 4: Owner only (Crown) -->
+            <button class="v-item" data-rank="4">
+              <span class="v-disc">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3.5 14.8L5 6.8l5 3.6 5-3.6 1.5 8z"/>
+                </svg>
+              </span>
+              <span class="v-label">Owner only</span>
+            </button>
+          </div>
+
+          <!-- Old Access Dropdown (Compare Mode) -->
+          <button class="dropdown-trigger hidden" id="oldAccessTrigger">
+            <span id="oldAccessLabel">Default</span>
+            <svg class="chev" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6l5 5 5-5"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="accordion-list hidden" id="oldAccessList">
+          <div class="accordion-inner">
+            <button class="accordion-opt selected" data-rank-idx="0">Default</button>
+            <button class="accordion-opt" data-rank-idx="1">Guest and above</button>
+            <button class="accordion-opt" data-rank-idx="2">Trusted and above</button>
+            <button class="accordion-opt" data-rank-idx="3">Co-Owner and above</button>
+            <button class="accordion-opt" data-rank-idx="4">Owner only</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Preview Toolbar -->
+  <div class="toolbar">
+    <button onclick="setBg('bg-plum')">BG: Game Floor</button>
+    <button onclick="setBg('bg-dark')">BG: Purple Sky</button>
+    <button onclick="setBg('bg-checker')">BG: Transparent</button>
+    <button id="compareBtn" onclick="toggleCompare()">Mode: New Ziplines</button>
+  </div>
+
+<script>
+  const scrollArea = document.getElementById('scrollArea');
+
+  /* ===== HORIZONTAL LOCKING ZIPLINE ===== */
+  const lockNames = ['Unlocked', 'Player Only', 'Locked'];
+  const lockControl = document.getElementById('lockControl');
+  const lockingRow = document.getElementById('lockingRow');
+  const discs = Array.from(lockControl.querySelectorAll('.disc'));
+  const oldLockTrigger = document.getElementById('oldLockTrigger');
+  const oldLockLabel = document.getElementById('oldLockLabel');
+  const oldLockList = document.getElementById('oldLockList');
+  const oldLockOpts = Array.from(oldLockList.querySelectorAll('.accordion-opt'));
+
+  let currentLockIdx = 1;
+  let usingOldMode = false;
+
+  function setLockState(idx) {
+    idx = Math.max(0, Math.min(2, idx));
+    currentLockIdx = idx;
+    lockControl.setAttribute('data-active', String(idx));
+    lockingRow.setAttribute('data-state', String(idx));
+    discs.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+    oldLockLabel.textContent = lockNames[idx];
+    oldLockOpts.forEach((o, i) => o.classList.toggle('selected', i === idx));
+  }
+
+  discs.forEach((disc) => {
+    disc.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLockState(Number(disc.dataset.index));
+    });
+  });
+
+  // Drag support on horizontal zipline
+  let startX = null;
+  let startIdx = 1;
+  lockControl.addEventListener('pointerdown', (e) => {
+    startX = e.clientX;
+    startIdx = currentLockIdx;
+    lockControl.classList.add('dragging');
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 22) setLockState(startIdx + Math.round(dx / 45));
+  });
+  window.addEventListener('pointerup', () => {
+    startX = null;
+    lockControl.classList.remove('dragging');
+  });
+
+  // Old Locking dropdown compare
+  oldLockTrigger.addEventListener('click', () => lockingRow.classList.toggle('old-open'));
+  oldLockOpts.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      setLockState(Number(opt.dataset.lockIdx));
+      lockingRow.classList.remove('old-open');
+    });
+  });
+
+  /* ===== VERTICAL ACCESS ZIPLINE ===== */
+  const rankNames = [
+    'Default',
+    'Guest and above',
+    'Trusted and above',
+    'Co-Owner and above',
+    'Owner only'
+  ];
+  const accessRow = document.getElementById('accessRow');
+  const accessZipline = document.getElementById('accessZipline');
+  const vItems = Array.from(accessZipline.querySelectorAll('.v-item'));
+  const oldAccessTrigger = document.getElementById('oldAccessTrigger');
+  const oldAccessLabel = document.getElementById('oldAccessLabel');
+  const oldAccessList = document.getElementById('oldAccessList');
+  const oldAccessOpts = Array.from(oldAccessList.querySelectorAll('.accordion-opt'));
+
+  let currentRank = 0;
+  let zipCloseTimer = null;
+
+  function updateVerticalStack() {
+    const isOpen = accessZipline.classList.contains('open');
+    let peekCount = 0;
+
+    vItems.forEach((item, i) => {
+      item.classList.remove('peek-1', 'peek-2');
+      item.classList.toggle('is-active', i === currentRank);
+
+      if (i === currentRank) {
+        item.style.setProperty('--vy', '1px');
+        item.style.setProperty('--vop', '1');
+        item.style.setProperty('--vz', '5');
+        item.style.setProperty('--vs', '1');
+      } else {
+        peekCount++;
+        if (peekCount === 1) {
+          item.classList.add('peek-1');
+          item.style.setProperty('--vy', '6px');
+          item.style.setProperty('--vop', '0.52');
+          item.style.setProperty('--vz', '3');
+          item.style.setProperty('--vs', '0.84');
+        } else if (peekCount === 2) {
+          item.classList.add('peek-2');
+          item.style.setProperty('--vy', '10px');
+          item.style.setProperty('--vop', '0.28');
+          item.style.setProperty('--vz', '2');
+          item.style.setProperty('--vs', '0.72');
+        } else {
+          item.style.setProperty('--vy', '8px');
+          item.style.setProperty('--vop', '0');
+          item.style.setProperty('--vz', '1');
+          item.style.setProperty('--vs', '0.68');
+        }
+      }
+    });
+
+    // Glide the row tint spotlight vertically to match the active disc
+    const spotY = isOpen ? (-90 + currentRank * 38) : -90;
+    accessRow.style.setProperty('--spot-y', spotY + 'px');
+  }
+
+  function setAccessRank(idx, autoClose = false) {
+    currentRank = idx;
+    accessRow.setAttribute('data-rank', String(idx));
+    oldAccessLabel.textContent = rankNames[idx];
+    oldAccessOpts.forEach((o, i) => o.classList.toggle('selected', i === idx));
+    updateVerticalStack();
+
+    if (autoClose) {
+      clearTimeout(zipCloseTimer);
+      zipCloseTimer = setTimeout(() => {
+        accessZipline.classList.remove('open');
+        updateVerticalStack();
+      }, 250);
+    }
+  }
+
+  vItems.forEach((item) => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const clickedIdx = Number(item.dataset.rank);
+      if (!accessZipline.classList.contains('open')) {
+        accessZipline.classList.add('open');
+        updateVerticalStack();
+        setTimeout(() => { scrollArea.scrollTop = scrollArea.scrollHeight; }, 120);
+      } else {
+        setAccessRank(clickedIdx, true);
+      }
+    });
+  });
+
+  // Clicking outside closes vertical zipline
+  document.addEventListener('click', (e) => {
+    if (accessZipline.classList.contains('open') && !accessZipline.contains(e.target)) {
+      accessZipline.classList.remove('open');
+      updateVerticalStack();
+    }
+  });
+
+  // Old Access dropdown compare
+  oldAccessTrigger.addEventListener('click', () => {
+    const isOpen = accessRow.classList.toggle('old-open');
+    if (isOpen) setTimeout(() => { scrollArea.scrollTop = scrollArea.scrollHeight; }, 120);
+  });
+  oldAccessOpts.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      setAccessRank(Number(opt.dataset.rankIdx), false);
+      accessRow.classList.remove('old-open');
+    });
+  });
+
+  /* ===== OUTPUT TOGGLE ===== */
+  document.getElementById('outputToggle').addEventListener('click', function () {
+    this.classList.toggle('off');
+  });
+
+  /* ===== TOOLBAR ===== */
+  function setBg(cls) { document.body.className = cls; }
+
+  function toggleCompare() {
+    usingOldMode = !usingOldMode;
+
+    // Reset open states
+    lockingRow.classList.remove('old-open');
+    accessRow.classList.remove('old-open');
+    accessZipline.classList.remove('open');
+    updateVerticalStack();
+
+    // Cleanly remove Row Tint in Old Dropdown mode (no lingering colors!)
+    lockingRow.classList.toggle('tinted', !usingOldMode);
+    accessRow.classList.toggle('tinted', !usingOldMode);
+
+    // Swap Locking UI
+    lockControl.classList.toggle('hidden', usingOldMode);
+    oldLockTrigger.classList.toggle('hidden', !usingOldMode);
+    oldLockList.classList.toggle('hidden', !usingOldMode);
+
+    // Swap Access UI
+    accessZipline.classList.toggle('hidden', usingOldMode);
+    oldAccessTrigger.classList.toggle('hidden', !usingOldMode);
+    oldAccessList.classList.toggle('hidden', !usingOldMode);
+
+    const btn = document.getElementById('compareBtn');
+    btn.classList.toggle('on', usingOldMode);
+    btn.textContent = usingOldMode ? 'Mode: Old Dropdowns' : 'Mode: New Ziplines';
+  }
+
+  // Initialize vertical stack layout
+  updateVerticalStack();
+</script>
+</body>
+</html>
